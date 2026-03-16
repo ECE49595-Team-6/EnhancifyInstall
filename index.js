@@ -2333,31 +2333,37 @@ var Enhancify = (() => {
   // src/components/NowPlaying.tsx
   var import_react9 = __toESM(require_react());
 
-  // src/services/common.tsx
-  function getID(uri) {
-    return uri.split(":")[2];
-  }
-  var common_default = getID;
-
   // src/services/nowPlayingService.tsx
-  async function getAudioFeatures(songURI) {
-    if (!songURI) {
-      return {};
-    }
-    var accessToken = Spicetify.Platform.Session.accessToken;
-    var songID = common_default(songURI);
-    let response = await fetch(
-      "https://api.spotify.com/v1/audio-features/" + songID,
-      {
-        headers: {
-          Authorization: "Bearer " + accessToken
-        }
-      }
-    );
-    return response.status == 200 ? await response.json() : {};
-  }
-  var nowPlayingService_default = getAudioFeatures;
+async function getAudioFeatures(songURI) {
+  if (!songURI) return {};
 
+  // Usamos el método nativo de Spicetify para evitar el ReferenceError [Log]
+  const songID = Spicetify.URI.fromString(songURI).id;
+
+  try {
+    // Llamada a la API interna de Cosmos (Sin límites 429) [1]
+    const url = `https://spclient.wg.spotify.com/audio-attributes/v1/audio-features?ids=${songID}`;
+    const data = await Spicetify.CosmosAsync.get(url);
+
+    // DESEMPAQUETADO: Extraemos el primer elemento  porque es una lista [2, 3]
+    if (data && data.audio_features && data.audio_features) {
+      return data.audio_features;
+    }
+  } catch (e) {
+    console.log("Fallo en Cosmos, intentando método antiguo...");
+  }
+
+  // Fallback: Método antiguo con Web API (Solo si Cosmos falla) [2, 4]
+  var accessToken = Spicetify.Platform.Session.accessToken;
+  let response = await fetch(`https://api.spotify.com/v1/audio-features/${songID}`, {
+    headers: { Authorization: "Bearer " + accessToken }
+  });
+  return response.status == 200 ? await response.json() : {};
+}
+
+
+  var nowPlayingService_default = getAudioFeatures;
+  
   // postcss-module:C:\Users\parim\AppData\Local\Temp\tmp-24776-WK7M3eVNRHNg\1939dfe04e43\app.module.css
   var app_module_default2 = { "text": "app-module__text___q6CF6_Enhancify", "topBar": "app-module__topBar___gbq6k_Enhancify", "nowPlayingSidebar": "app-module__nowPlayingSidebar___F4UGj_Enhancify", "trackInfoPrimary": "app-module__trackInfoPrimary___PLXQO_Enhancify", "trackCover": "app-module__trackCover___UFVka_Enhancify", "statsBlock": "app-module__statsBlock___F0E-V_Enhancify", "statContainer": "app-module__statContainer___aQ1Fr_Enhancify", "statTitle": "app-module__statTitle___HP8oz_Enhancify", "statLabel": "app-module__statLabel___9pxah_Enhancify", "statValue": "app-module__statValue___JfE7d_Enhancify", "graphicContainer": "app-module__graphicContainer___P76QX_Enhancify", "recommendationsSection": "app-module__recommendationsSection___Emxwk_Enhancify", "recommendationsBlock": "app-module__recommendationsBlock___NYV5h_Enhancify", "trackContainer": "app-module__trackContainer___zmxIn_Enhancify", "recommendationsCover": "app-module__recommendationsCover___7Cufk_Enhancify", "trackName": "app-module__trackName___90Kd4_Enhancify", "playIcon": "app-module__playIcon___eaD-6_Enhancify", "changeRecTragetBtn": "app-module__changeRecTragetBtn___cS88j_Enhancify", "trackNameText": "app-module__trackNameText___J3m-Y_Enhancify", "leftSideBar": "app-module__leftSideBar___-boqF_Enhancify", "scrollTitle": "app-module__scrollTitle___vNLvZ_Enhancify", "scrollText": "app-module__scrollText___25P7l_Enhancify", "recommendationsLabel": "app-module__recommendationsLabel___UHF7q_Enhancify", "recommendationHeader": "app-module__recommendationHeader___EK4Rr_Enhancify", "recommendationTarget": "app-module__recommendationTarget___RC552_Enhancify", "recommendationsHeaderSpacer": "app-module__recommendationsHeaderSpacer___M5jYa_Enhancify", "settingContainer": "app-module__settingContainer___7DWOV_Enhancify", "settingLabel": "app-module__settingLabel___jD7Lv_Enhancify", "modal": "app-module__modal___YLXrG_Enhancify", "settingsModalContainer": "app-module__settingsModalContainer___Uryaq_Enhancify", "recommendationsModalContainer": "app-module__recommendationsModalContainer___eL3j6_Enhancify", "modalHeaderContainer": "app-module__modalHeaderContainer___2jP9z_Enhancify", "sectionHeaderContainer": "app-module__sectionHeaderContainer___oa7pd_Enhancify", "settingsIconContainer": "app-module__settingsIconContainer___TDp-k_Enhancify", "metricsRecommendationContainer": "app-module__metricsRecommendationContainer___TXr7b_Enhancify", "run": "app-module__run___9fxLL_Enhancify" };
 
@@ -2365,27 +2371,28 @@ var Enhancify = (() => {
   var import_react3 = __toESM(require_react());
 
   // src/services/dynamicRecommendationsService.tsx
-  async function getRecommendations(apiOptions) {
-    let url = "https://api.spotify.com/v1/recommendations?";
-    let queryParams = [];
-    for (const [key, value] of Object.entries(apiOptions.data)) {
-      if (!value) {
-        continue;
-      }
-      queryParams.push(key + "=" + value);
-    }
-    url += queryParams.join("&");
-    var accessToken = Spicetify.Platform.Session.accessToken;
-    let response = await fetch(
-      url,
-      {
-        headers: {
-          Authorization: "Bearer " + accessToken
-        }
-      }
-    );
-    return response.status == 200 ? await response.json() : {};
+async function getRecommendations(apiOptions) {
+  // Usamos el endpoint interno que encontraste (más rápido y algoritmos reales)
+  let url = "https://spclient.wg.spotify.com/recommendations-seed/v1/recommendations?";
+  let queryParams = [];
+  for (const [key, value] of Object.entries(apiOptions.data)) {
+    if (!value) continue;
+    queryParams.push(key + "=" + value);
   }
+  url += queryParams.join("&");
+
+  try {
+    // IMPORTANTE: Cambiamos 'fetch' por 'Spicetify.CosmosAsync.get' para evitar CORS [Log]
+    const data = await Spicetify.CosmosAsync.get(url);
+    
+    // La estructura de este endpoint ya trae la propiedad 'tracks' [5, 6]
+    return data && data.tracks ? data : { tracks: [] };
+  } catch (error) {
+    console.error("Error en recomendaciones por Cosmos:", error);
+    return { tracks: [] };
+  }
+}
+
   var dynamicRecommendationsService_default = getRecommendations;
 
   // src/types/spotify-web-api.d.ts
@@ -2506,9 +2513,9 @@ var Enhancify = (() => {
 
   // src/services/enhancifyInternalService.tsx
   function RecommendationsRender(recommendations) {
-    if (Object.keys(recommendations).length == 0) {
-      return;
-    }
+   if (!recommendations || !recommendations["tracks"] || recommendations["tracks"].length === 0) {
+     return; 
+   }
     let recs = recommendations["tracks"];
     let recommendedTracksHTML = [];
     for (let i = 0; i < recs.length; i++) {
@@ -2818,7 +2825,7 @@ var Enhancify = (() => {
           color: "white",
           fontWeight: "500"
         }
-      }, Math.round(parseFloat(this.props.floatValue) * (this.props.progressBar ? 100 : 1)), this.props.label != "" ? /* @__PURE__ */ import_react5.default.createElement("span", {
+      }, Math.round((parseFloat(this.props.floatValue) || 0) * (this.props.progressBar ? 100 : 1)), this.props.label != "" ? /* @__PURE__ */ import_react5.default.createElement("span", {
         className: app_module_default4.text,
         style: {
           fontSize: "25px",
@@ -2858,7 +2865,7 @@ var Enhancify = (() => {
       };
       this.generateRecommendations = async () => {
         let apiOptions = new GetRecommendationsInput();
-        apiOptions.data.seed_tracks = common_default(this.props.songURI);
+        apiOptions.data.seed_tracks = Spicetify.URI.fromString(this.props.songURI).id;
         apiOptions.data.limit = "8";
         for (let key in this.props.selectedMetrics) {
           let apiDataKey = "target_" + key.toLowerCase();

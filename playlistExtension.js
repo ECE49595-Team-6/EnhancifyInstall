@@ -5,38 +5,41 @@
           "use strict";
 var Enhancify = (() => {
   // src/services/multiTrackAudioFeaturesService.tsx
-  async function getMultiTrackAudioFeatures(songIDs) {
-    if (!songIDs || songIDs.length === 0) {
-      return [];
-    }
-    const accessToken = Spicetify.Platform.Session.accessToken;
-    let allAudioFeatures = [];
-    const chunks = [];
-    const chunkSize = 100;
-    for (let i = 0; i < songIDs.length; i += chunkSize) {
-      chunks.push(songIDs.slice(i, i + chunkSize));
-    }
-    for (const chunk of chunks) {
-      const idsString = chunk.join(",");
-      const response = await fetch(
-        `https://api.spotify.com/v1/audio-features?ids=${idsString}`,
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`
-          }
-        }
-      );
-      if (response.status === 200) {
-        const data = await response.json();
-        if (data && data.audio_features) {
-          allAudioFeatures = allAudioFeatures.concat(data.audio_features.filter(Boolean));
-        }
-      } else {
-        console.error("Failed to fetch audio features for chunk:", chunk);
-      }
-    }
-    return allAudioFeatures;
+async function getMultiTrackAudioFeatures(songIDs) {
+  if (!songIDs || songIDs.length === 0) return [];
+  
+  let allAudioFeatures = [];
+  const chunks = [];
+  const chunkSize = 100;
+  for (let i = 0; i < songIDs.length; i += chunkSize) {
+    chunks.push(songIDs.slice(i, i + chunkSize));
   }
+  
+  for (const chunk of chunks) {
+    const idsString = chunk.join(",");
+    try {
+      // Capa de protección Cosmos para peticiones masivas [1, 9]
+      const data = await Spicetify.CosmosAsync.get(`https://spclient.wg.spotify.com/audio-attributes/v1/audio-features?ids=${idsString}`);
+      if (data && data.audio_features) {
+        allAudioFeatures = allAudioFeatures.concat(data.audio_features.filter(Boolean));
+        continue; // Saltamos al siguiente chunk si Cosmos funcionó
+      }
+    } catch (e) {
+      console.log("Cosmos masivo falló, intentando fetch manual...");
+    }
+
+    // Fallback: Fetch antiguo si falla la vía interna [10]
+    const accessToken = Spicetify.Platform.Session.accessToken;
+    const response = await fetch(`https://api.spotify.com/v1/audio-features?ids=${idsString}`, {
+      headers: { Authorization: "Bearer " + accessToken }
+    });
+    if (response.status === 200) {
+      const data = await response.json();
+      allAudioFeatures = allAudioFeatures.concat(data.audio_features.filter(Boolean));
+    }
+  }
+  return allAudioFeatures;
+}
   var multiTrackAudioFeaturesService_default = getMultiTrackAudioFeatures;
 
   // src/services/playlistTrackIDService.tsx
